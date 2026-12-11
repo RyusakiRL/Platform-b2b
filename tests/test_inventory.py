@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from fastapi import HTTPException
 from services.inventory_service import apply_inventory_movement
-from models.inventory import CurrentInventory, Warehouse, Product
+from models.inventory import CurrentInventory, Warehouse, Product, InventoryMovement
 from models.workforce import Account, AccountRole, Employee
 from models.enums import MovementType
 
@@ -270,7 +270,6 @@ def test_failed_out_movement_does_not_change_inventory(db_session, inventory_con
 
 
 def test_movement_creates_inventory_history(db_session, inventory_context):
-    """Test that a movement creates an inventory history record."""
     product = inventory_context["product"]
     warehouse = inventory_context["warehouse"]
     account = inventory_context["account"]
@@ -285,15 +284,27 @@ def test_movement_creates_inventory_history(db_session, inventory_context):
         unit_price=Decimal("5.00"),
     )
 
-    history_record = (
+    db_session.flush()
+
+    inventory = (
         db_session.query(CurrentInventory)
         .filter_by(
             product_id=product.id,
             warehouse_id=warehouse.id,
         )
-        .first()
+        .one()
     )
+
+    history_record = (
+        db_session.query(InventoryMovement)
+        .filter_by(current_inventory_id=inventory.id)
+        .one()
+    )
+
     assert history_record is not None
+    assert history_record.quantity == 10
+    assert history_record.movement_type == MovementType.IN
+    assert history_record.created_by_account_id == account.id
 
 
 def test_inactive_product(db_session, inventory_context):
